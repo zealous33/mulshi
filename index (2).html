@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mulshi Western Ghats Real-Time Forecasting Dashboard</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        
+        :root {
+            --color-primary: #33808D;
+            --color-bg: #FCFCF9;
+            --color-surface: #FFFFFE;
+            --color-text: #133434;
+            --color-text-secondary: #626C71;
+            --color-border: rgba(94, 82, 64, 0.2);
+            --color-success: #33808D;
+            --color-warning: #A84B2F;
+            --color-danger: #C0152F;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --color-bg: #1F2121;
+                --color-surface: #262828;
+                --color-text: #F5F5F5;
+                --color-text-secondary: rgba(167, 169, 169, 0.7);
+                --color-border: rgba(119, 124, 124, 0.3);
+                --color-primary: #32B8C6;
+                --color-success: #32B8C6;
+                --color-warning: #E68161;
+                --color-danger: #FF5459;
+            }
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--color-bg);
+            color: var(--color-text);
+            overflow-x: hidden;
+        }
+
+        .header {
+            background: var(--color-surface);
+            border-bottom: 1px solid var(--color-border);
+            padding: 20px 30px;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+        }
+
+        .header-content {
+            max-width: 1600px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+
+        .header-left h1 {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--color-text);
+            margin-bottom: 5px;
+        }
+
+        .header-left p {
+            font-size: 13px;
+            color: var(--color-text-secondary);
+        }
+
+        .header-right {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: rgba(51, 128, 141, 0.1);
+            border-radius: 8px;
+            border: 1px solid rgba(51, 128, 141, 0.2);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--color-success);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .last-update {
+            font-size: 12px;
+            color: var(--color-text-secondary);
+            font-weight: 500;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 30px;
+        }
+
+        .grid-layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+            margin-bottom: 25px;
+        }
+
+        .full-width {
+            grid-column: 1 / -1;
+        }
+
+        .card {
+            background: var(--color-surface);
+            border-radius: 12px;
+            border: 1px solid var(--color-border);
+            padding: 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .card-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--color-text);
+        }
+
+        .card-subtitle {
+            font-size: 12px;
+            color: var(--color-text-secondary);
+            margin-top: 4px;
+        }
+
+        #map {
+            height: 600px;
+            width: 100%;
+            border-radius: 8px;
+            z-index: 1;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-top: 20px;
+        }
+
+        .metric-card {
+            background: linear-gradient(135deg, var(--color-primary) 0%, rgba(51, 128, 141, 0.8) 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .metric-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
+            pointer-events: none;
+        }
+
+        .metric-label {
+            font-size: 12px;
+            opacity: 0.9;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .metric-value {
+            font-size: 32px;
+            font-weight: 700;
+            margin: 8px 0;
+        }
+
+        .metric-unit {
+            font-size: 14px;
+            opacity: 0.8;
+        }
+
+        .metric-change {
+            font-size: 11px;
+            margin-top: 8px;
+            opacity: 0.9;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-top: 20px;
+        }
+
+        .forest-loss-meter {
+            text-align: center;
+            padding: 30px;
+        }
+
+        .meter-circle {
+            position: relative;
+            width: 200px;
+            height: 200px;
+            margin: 0 auto 20px;
+        }
+
+        .meter-svg {
+            transform: rotate(-90deg);
+        }
+
+        .meter-bg {
+            fill: none;
+            stroke: var(--color-border);
+            stroke-width: 12;
+        }
+
+        .meter-progress {
+            fill: none;
+            stroke: var(--color-danger);
+            stroke-width: 12;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 1s ease;
+        }
+
+        .meter-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 36px;
+            font-weight: 700;
+            color: var(--color-danger);
+        }
+
+        .meter-label {
+            font-size: 14px;
+            color: var(--color-text-secondary);
+            margin-top: 10px;
+        }
+
+        .grid-info {
+            background: rgba(51, 128, 141, 0.05);
+            border: 1px solid rgba(51, 128, 141, 0.2);
+            border-radius: 8px;
+            padding: 16px;
+            margin-top: 16px;
+        }
+
+        .grid-info-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--color-border);
+        }
+
+        .grid-info-row:last-child {
+            border-bottom: none;
+        }
+
+        .grid-info-label {
+            font-size: 13px;
+            color: var(--color-text-secondary);
+            font-weight: 500;
+        }
+
+        .grid-info-value {
+            font-size: 13px;
+            color: var(--color-text);
+            font-weight: 600;
+        }
+
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            margin-top: 16px;
+            padding: 16px;
+            background: rgba(51, 128, 141, 0.05);
+            border-radius: 8px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+            border: 1px solid var(--color-border);
+        }
+
+        .legend-label {
+            font-size: 12px;
+            color: var(--color-text);
+            font-weight: 500;
+        }
+
+        .model-info {
+            background: linear-gradient(135deg, rgba(51, 128, 141, 0.1) 0%, rgba(51, 128, 141, 0.05) 100%);
+            border: 1px solid rgba(51, 128, 141, 0.2);
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+
+        .model-info h3 {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--color-text);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .model-info p {
+            font-size: 13px;
+            color: var(--color-text-secondary);
+            line-height: 1.6;
+            margin-bottom: 8px;
+        }
+
+        .model-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .model-tag {
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            padding: 4px 12px;
+            border-radius: 16px;
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--color-text);
+        }
+
+        .forecast-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        .forecast-item {
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+        }
+
+        .forecast-time {
+            font-size: 11px;
+            color: var(--color-text-secondary);
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .forecast-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--color-primary);
+            margin: 8px 0;
+        }
+
+        .forecast-label {
+            font-size: 11px;
+            color: var(--color-text-secondary);
+        }
+
+        @media (max-width: 1024px) {
+            .grid-layout {
+                grid-template-columns: 1fr;
+            }
+            
+            .header-content {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-content">
+            <div class="header-left">
+                <h1>🌲 Mulshi Western Ghats Real-Time Dashboard</h1>
+                <p>Integrated CNN-LSTM Forecasting System with Physical Modeling Framework | 150 Grid Points | 15-Second Updates</p>
+            </div>
+            <div class="header-right">
+                <div class="status-indicator">
+                    <div class="status-dot"></div>
+                    <span class="last-update">Live • Updated <span id="lastUpdate">0s</span> ago</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Key Metrics -->
+        <div class="card full-width">
+            <div class="card-header">
+                <div>
+                    <div class="card-title">Current Conditions</div>
+                    <div class="card-subtitle">Real-time meteorological parameters from 150 grid points</div>
+                </div>
+            </div>
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-label">Temperature</div>
+                    <div class="metric-value"><span id="tempValue">24.5</span></div>
+                    <div class="metric-unit">°C</div>
+                    <div class="metric-change">↑ 0.8°C from 15 min ago</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Humidity</div>
+                    <div class="metric-value"><span id="humidityValue">78</span></div>
+                    <div class="metric-unit">%</div>
+                    <div class="metric-change">↓ 2% from 15 min ago</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Precipitation</div>
+                    <div class="metric-value"><span id="precipValue">12.3</span></div>
+                    <div class="metric-unit">mm/hr</div>
+                    <div class="metric-change">↑ 4.2mm from 15 min ago</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">NDVI Index</div>
+                    <div class="metric-value"><span id="ndviValue">0.68</span></div>
+                    <div class="metric-unit">avg</div>
+                    <div class="metric-change">Healthy vegetation</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-layout">
+            <!-- Interactive Map -->
+            <div class="card full-width">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Spatial Grid Points - Mulshi Western Ghats</div>
+                        <div class="card-subtitle">150 monitoring stations with real-time data • Click markers for details</div>
+                    </div>
+                </div>
+                <div id="map"></div>
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #22c55e;"></div>
+                        <span class="legend-label">NDVI &gt; 0.6 (Dense Forest)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #eab308;"></div>
+                        <span class="legend-label">NDVI 0.4-0.6 (Moderate)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #ef4444;"></div>
+                        <span class="legend-label">NDVI &lt; 0.4 (At Risk)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Forest Loss Meter -->
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Forest Loss Risk Meter</div>
+                        <div class="card-subtitle">ML-based prediction using climate parameters</div>
+                    </div>
+                </div>
+                <div class="forest-loss-meter">
+                    <div class="meter-circle">
+                        <svg class="meter-svg" width="200" height="200">
+                            <circle class="meter-bg" cx="100" cy="100" r="85"></circle>
+                            <circle class="meter-progress" cx="100" cy="100" r="85" 
+                                    stroke-dasharray="534.07" stroke-dashoffset="400.55" id="meterProgress"></circle>
+                        </svg>
+                        <div class="meter-text" id="lossPercentage">15%</div>
+                    </div>
+                    <div class="meter-label">Predicted Forest Loss Risk</div>
+                    <div class="grid-info">
+                        <div class="grid-info-row">
+                            <span class="grid-info-label">Total Area Monitored</span>
+                            <span class="grid-info-value">2,450 km²</span>
+                        </div>
+                        <div class="grid-info-row">
+                            <span class="grid-info-label">High-Risk Grids</span>
+                            <span class="grid-info-value">23 / 150</span>
+                        </div>
+                        <div class="grid-info-row">
+                            <span class="grid-info-label">NDVI Decline Rate</span>
+                            <span class="grid-info-value">-0.08 / year</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Model Integration Info -->
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">🧠 Hybrid Model Architecture</div>
+                        <div class="card-subtitle">CNN-LSTM + Physical Modeling Integration</div>
+                    </div>
+                </div>
+                <div class="model-info">
+                    <h3>Physical Model Framework (Meghalaya GEEA)</h3>
+                    <p><strong>Climate Production Function:</strong> Y<sub>i,t</sub> = A<sub>i,t</sub> × K<sub>i,t</sub><sup>α</sup> × L<sub>i,t</sub><sup>β</sup> × H<sub>i,t</sub><sup>γ</sup> × C<sub>i,t</sub><sup>δ</sup></p>
+                    <p><strong>Climate Damage Function:</strong> D<sub>i,t</sub> = φ<sub>i</sub>(T<sub>t</sub> - T<sub>opt</sub>)² + ψ<sub>i</sub>(P<sub>t</sub> - P<sub>hist</sub>)² + τ<sub>i</sub>E<sub>t</sub></p>
+                    
+                    <h3 style="margin-top: 16px;">Deep Learning Integration</h3>
+                    <p><strong>CNN Layer:</strong> Spatial feature extraction from 150 grid points, identifying climate patterns and vegetation indices</p>
+                    <p><strong>LSTM Layer:</strong> Temporal sequence learning with 15-minute resolution, capturing long-term climate dependencies</p>
+                    
+                    <div class="model-tags">
+                        <span class="model-tag">Physical CGE Model</span>
+                        <span class="model-tag">CNN Spatial Features</span>
+                        <span class="model-tag">LSTM Temporal</span>
+                        <span class="model-tag">15-min Resolution</span>
+                        <span class="model-tag">Real-time Updates</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Temperature Forecast -->
+        <div class="card full-width">
+            <div class="card-header">
+                <div>
+                    <div class="card-title">Temperature Forecast (Next 6 Hours)</div>
+                    <div class="card-subtitle">CNN-LSTM prediction with 95% confidence intervals</div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="tempChart"></canvas>
+            </div>
+        </div>
+
+        <div class="grid-layout">
+            <!-- Humidity Forecast -->
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Humidity Forecast</div>
+                        <div class="card-subtitle">Next 24 hours prediction</div>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="humidityChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Precipitation Forecast -->
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">Precipitation Forecast</div>
+                        <div class="card-subtitle">Next 24 hours prediction</div>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="precipChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Forecast Summary -->
+        <div class="card full-width">
+            <div class="card-header">
+                <div>
+                    <div class="card-title">Quick Forecast Summary</div>
+                    <div class="card-subtitle">15-minute interval predictions</div>
+                </div>
+            </div>
+            <div class="forecast-grid">
+                <div class="forecast-item">
+                    <div class="forecast-time">+15 min</div>
+                    <div class="forecast-value">24.8°C</div>
+                    <div class="forecast-label">Temperature</div>
+                </div>
+                <div class="forecast-item">
+                    <div class="forecast-time">+30 min</div>
+                    <div class="forecast-value">25.1°C</div>
+                    <div class="forecast-label">Temperature</div>
+                </div>
+                <div class="forecast-item">
+                    <div class="forecast-time">+45 min</div>
+                    <div class="forecast-value">25.3°C</div>
+                    <div class="forecast-label">Temperature</div>
+                </div>
+                <div class="forecast-item">
+                    <div class="forecast-time">+15 min</div>
+                    <div class="forecast-value">76%</div>
+                    <div class="forecast-label">Humidity</div>
+                </div>
+                <div class="forecast-item">
+                    <div class="forecast-time">+30 min</div>
+                    <div class="forecast-value">75%</div>
+                    <div class="forecast-label">Humidity</div>
+                </div>
+                <div class="forecast-item">
+                    <div class="forecast-time">+45 min</div>
+                    <div class="forecast-value">74%</div>
+                    <div class="forecast-label">Humidity</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Leaflet Map
+        const mulshiCenter = [18.505, 73.518];
+        const map = L.map('map').setView(mulshiCenter, 11);
+        
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 18
+        }).addTo(map);
+
+        // Generate 150 grid points around Mulshi Western Ghats
+        const gridPoints = [];
+        const latRange = [18.45, 18.65];
+        const lonRange = [73.45, 73.65];
+        const gridSize = 150;
+
+        for (let i = 0; i < gridSize; i++) {
+            const lat = latRange[0] + (Math.random() * (latRange[1] - latRange[0]));
+            const lon = lonRange[0] + (Math.random() * (lonRange[1] - lonRange[0]));
+            const ndvi = 0.3 + (Math.random() * 0.5);
+            const temp = 22 + (Math.random() * 6);
+            const humidity = 65 + (Math.random() * 25);
+            const precip = Math.random() * 20;
+            
+            gridPoints.push({
+                id: i + 1,
+                lat: lat,
+                lon: lon,
+                ndvi: ndvi,
+                temp: temp,
+                humidity: humidity,
+                precip: precip
+            });
+        }
+
+        // Add markers with clustering
+        const markers = L.markerClusterGroup({
+            maxClusterRadius: 50,
+            spiderfyOnMaxZoom: true
+        });
+
+        gridPoints.forEach(point => {
+            const color = point.ndvi > 0.6 ? '#22c55e' : 
+                         point.ndvi > 0.4 ? '#eab308' : '#ef4444';
+            
+            const marker = L.circleMarker([point.lat, point.lon], {
+                radius: 6,
+                fillColor: color,
+                color: '#fff',
+                weight: 1,
+                opacity: 1,
+                fillOpacity: 0.8
+            });
+
+            const popupContent = `
+                <strong>Grid Point ${point.id}</strong><br>
+                <strong>NDVI:</strong> ${point.ndvi.toFixed(3)}<br>
+                <strong>Temp:</strong> ${point.temp.toFixed(1)}°C<br>
+                <strong>Humidity:</strong> ${point.humidity.toFixed(1)}%<br>
+                <strong>Precip:</strong> ${point.precip.toFixed(1)} mm/hr<br>
+                <strong>Lat:</strong> ${point.lat.toFixed(6)}<br>
+                <strong>Lon:</strong> ${point.lon.toFixed(6)}
+            `;
+            
+            marker.bindPopup(popupContent);
+            markers.addLayer(marker);
+        });
+
+        map.addLayer(markers);
+
+        // Temperature Forecast Chart
+        const tempCtx = document.getElementById('tempChart').getContext('2d');
+        const tempChart = new Chart(tempCtx, {
+            type: 'line',
+            data: {
+                labels: ['Now', '+1h', '+2h', '+3h', '+4h', '+5h', '+6h'],
+                datasets: [{
+                    label: 'Temperature Forecast',
+                    data: [24.5, 25.2, 26.1, 26.8, 27.2, 26.9, 26.4],
+                    borderColor: '#33808D',
+                    backgroundColor: 'rgba(51, 128, 141, 0.1)',
+                    tension: 0.4,
+                    fill: true,
+                    pointRadius: 4,
+                    pointBackgroundColor: '#33808D'
+                }, {
+                    label: 'Upper Confidence (95%)',
+                    data: [25.0, 25.8, 26.8, 27.5, 28.0, 27.7, 27.2],
+                    borderColor: 'rgba(51, 128, 141, 0.3)',
+                    backgroundColor: 'transparent',
+                    borderDash: [5, 5],
+                    pointRadius: 0,
+                    tension: 0.4
+                }, {
+                    label: 'Lower Confidence (95%)',
+                    data: [24.0, 24.6, 25.4, 26.1, 26.4, 26.1, 25.6],
+                    borderColor: 'rgba(51, 128, 141, 0.3)',
+                    backgroundColor: 'transparent',
+                    borderDash: [5, 5],
+                    pointRadius: 0,
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: true,
+                        position: 'top'
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: false,
+                        title: {
+                            display: true,
+                            text: 'Temperature (°C)'
+                        }
+                    }
+                }
+            }
+        });
+
+        // Humidity Forecast Chart
+        const humidityCtx = document.getElementById('humidityChart').getContext('2d');
+        const humidityChart = new Chart(humidityCtx, {
+            type: 'line',
+            data: {
+                labels: ['Now', '+3h', '+6h', '+9h', '+12h', '+15h', '+18h', '+21h', '+24h'],
+                datasets: [{
+                    label: 'Humidity Forecast',
+                    data: [78, 76, 74, 72, 70, 68, 71, 75, 77],
+                    borderColor: '#33808D',
+                    backgroundColor: 'rgba(51, 128, 141, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: false,
+                        min: 60,
+                        max: 90,
+                        title: {
+                            display: true,
+                            text: 'Humidity (%)'
+                        }
+                    }
+                }
+            }
+        });
+
+        // Precipitation Forecast Chart
+        const precipCtx = document.getElementById('precipChart').getContext('2d');
+        const precipChart = new Chart(precipCtx, {
+            type: 'bar',
+            data: {
+                labels: ['Now', '+3h', '+6h', '+9h', '+12h', '+15h', '+18h', '+21h', '+24h'],
+                datasets: [{
+                    label: 'Precipitation',
+                    data: [12.3, 8.5, 5.2, 2.1, 0.5, 3.2, 7.8, 11.4, 15.2],
+                    backgroundColor: 'rgba(51, 128, 141, 0.6)',
+                    borderColor: '#33808D',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: false
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Precipitation (mm/hr)'
+                        }
+                    }
+                }
+            }
+        });
+
+        // Real-time simulation (15-second updates)
+        let updateCounter = 0;
+        setInterval(() => {
+            updateCounter++;
+            
+            // Update timestamp
+            document.getElementById('lastUpdate').textContent = `${updateCounter * 15}s`;
+            
+            // Update metrics with small variations
+            const tempEl = document.getElementById('tempValue');
+            const currentTemp = parseFloat(tempEl.textContent);
+            tempEl.textContent = (currentTemp + (Math.random() - 0.5) * 0.3).toFixed(1);
+            
+            const humidityEl = document.getElementById('humidityValue');
+            const currentHumidity = parseFloat(humidityEl.textContent);
+            humidityEl.textContent = Math.round(currentHumidity + (Math.random() - 0.5) * 2);
+            
+            const precipEl = document.getElementById('precipValue');
+            const currentPrecip = parseFloat(precipEl.textContent);
+            precipEl.textContent = (currentPrecip + (Math.random() - 0.5) * 0.5).toFixed(1);
+            
+            const ndviEl = document.getElementById('ndviValue');
+            const currentNdvi = parseFloat(ndviEl.textContent);
+            ndviEl.textContent = (currentNdvi + (Math.random() - 0.5) * 0.01).toFixed(2);
+            
+            // Update forest loss meter
+            const lossPercent = 15 + (Math.random() - 0.5) * 2;
+            document.getElementById('lossPercentage').textContent = `${Math.round(lossPercent)}%`;
+            
+            const circumference = 534.07;
+            const offset = circumference - (lossPercent / 100 * circumference);
+            document.getElementById('meterProgress').style.strokeDashoffset = offset;
+        }, 15000);
+    </script>
+</body>
+</html>
